@@ -150,6 +150,11 @@ const validateSettings = (
     )
   )
     return null;
+  if (
+    config.tinkerbellJob !== undefined &&
+    (typeof config.tinkerbellJob !== 'string' || Array.from(config.tinkerbellJob).length > 255)
+  )
+    return null;
   return config;
 };
 

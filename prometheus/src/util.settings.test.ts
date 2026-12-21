@@ -13,6 +13,7 @@ const admin = vi.hoisted(() => ({
   hidden: new Set<string>(),
   disabled: new Set<string>(),
   validations: 0,
+  missingSchema: false,
 }));
 
 vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
@@ -27,6 +28,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
         admin.disabled.has([key, ...nested].join('.')),
       validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
         admin.validations++;
+        if (admin.missingSchema) {
+          return { valid: false, errors: [{ keyword: 'schema' }] };
+        }
         const configs = Object.values(value);
         const valid =
           configs.length === 1 &&
@@ -77,7 +81,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
                 );
               }
               return (
-                key === 'tinkerbellJob' && typeof candidate === 'string' && candidate.length <= 255
+                key === 'tinkerbellJob' &&
+                typeof candidate === 'string' &&
+                Array.from(candidate).length <= 255
               );
             });
           });
@@ -203,6 +209,34 @@ describe('Prometheus settings schema', () => {
       (HeadlampPlugin as any).Settings.validateForPlugin = origValidate;
     }
   });
+
+  it('validates the Tinkerbell job type and 255-character limit when the host has no schema', () => {
+    admin.missingSchema = true;
+    try {
+      for (const value of ['', 'a'.repeat(255), '\u{1F680}'.repeat(255)]) {
+        admin.values = {};
+        expect(
+          getEffectiveClusterConfig({ production: { tinkerbellJob: value } }, 'production')
+        ).toEqual({ tinkerbellJob: value });
+        admin.values.production = { tinkerbellJob: value };
+        expect(getEffectiveClusterConfig(undefined, 'production')).toEqual({
+          tinkerbellJob: value,
+        });
+      }
+
+      for (const value of [null, 42, {}, [], 'a'.repeat(256), '\u{1F680}'.repeat(256)]) {
+        admin.values = {};
+        expect(
+          getEffectiveClusterConfig({ production: { tinkerbellJob: value as never } }, 'production')
+        ).toBeNull();
+        admin.values.production = { tinkerbellJob: value };
+        expect(getEffectiveClusterConfig(undefined, 'production')).toBeNull();
+      }
+    } finally {
+      admin.missingSchema = false;
+      admin.values = {};
+    }
+  });
 });
 
 describe('Prometheus effective settings', () => {
@@ -211,6 +245,7 @@ describe('Prometheus effective settings', () => {
     admin.hidden.clear();
     admin.disabled.clear();
     admin.validations = 0;
+    admin.missingSchema = false;
     getConfigStore().set({});
   });
 
