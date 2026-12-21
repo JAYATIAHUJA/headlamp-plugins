@@ -38,6 +38,7 @@ const { admin, clusters } = vi.hoisted(() => ({
     values: {} as Record<string, unknown>,
     hidden: new Set<string>(),
     disabled: new Set<string>(),
+    missingSchema: false,
   },
 }));
 
@@ -53,6 +54,9 @@ vi.mock('@kinvolk/headlamp-plugin/lib', async importOriginal => {
       isDisabled: (_plugin: string, key: string, ...nested: string[]) =>
         admin.disabled.has([key, ...nested].join('.')),
       validateForPlugin: (_plugin: string, value: Record<string, unknown>) => {
+        if (admin.missingSchema) {
+          return { valid: false, errors: [{ keyword: 'schema' }] };
+        }
         const validators: Record<string, (candidate: unknown) => boolean> = {
           linkHRelToKs: candidate => typeof candidate === 'boolean',
           overviewShowFilter: candidate => candidate === 'configured' || candidate === 'all',
@@ -113,6 +117,7 @@ describe('areFluxManagedActionsAllowed', () => {
     admin.values = {};
     admin.hidden.clear();
     admin.disabled.clear();
+    admin.missingSchema = false;
   });
 
   it('allows actions only in clusters that were opted in', () => {
@@ -159,6 +164,32 @@ describe('areFluxManagedActionsAllowed', () => {
       areFluxManagedActionsAllowed({ allowFluxManagedActions: { qa: 'true' } as never }, 'qa')
     ).toBe(false);
   });
+
+  it('enforces the manifest sort values when the host has no schema', () => {
+    admin.missingSchema = true;
+    for (const value of [
+      'failed',
+      'failed-asc',
+      'total',
+      'total-asc',
+      'success',
+      'success-asc',
+      'alphabetical',
+      'alphabetical-desc',
+    ]) {
+      admin.values = {};
+      expect(getFluxOverviewSortFilter({ overviewSortFilter: value })).toBe(value);
+      admin.values.overviewSortFilter = value;
+      expect(getFluxOverviewSortFilter({})).toBe(value);
+    }
+
+    for (const value of ['invalid', '', 'FAILED', null, 42, {}]) {
+      admin.values = {};
+      expect(getFluxOverviewSortFilter({ overviewSortFilter: value as never })).toBe('failed');
+      admin.values.overviewSortFilter = value;
+      expect(getFluxOverviewSortFilter({ overviewSortFilter: 'alphabetical' })).toBe('failed');
+    }
+  });
 });
 
 describe('FluxSettings', () => {
@@ -167,6 +198,7 @@ describe('FluxSettings', () => {
     admin.values = {};
     admin.hidden.clear();
     admin.disabled.clear();
+    admin.missingSchema = false;
     store.set({} as PluginConfig);
   });
 

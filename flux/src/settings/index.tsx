@@ -122,6 +122,17 @@ const DEFAULT_CONFIG: PluginConfig = {
   allowFluxManagedActions: {},
 };
 
+const overviewSortFilters = new Set([
+  'failed',
+  'failed-asc',
+  'total',
+  'total-asc',
+  'success',
+  'success-asc',
+  'alphabetical',
+  'alphabetical-desc',
+]);
+
 export const PLUGIN_NAME = '@headlamp-k8s/flux';
 export const store = new HeadlampPlugin.ConfigStore<PluginConfig>(PLUGIN_NAME);
 
@@ -165,7 +176,9 @@ const validateSettings = (value: Record<string, unknown>) => {
     if (key === 'overviewShowFilter') {
       return candidate === 'configured' || candidate === 'all';
     }
-    if (key === 'overviewSortFilter') return typeof candidate === 'string';
+    if (key === 'overviewSortFilter') {
+      return typeof candidate === 'string' && overviewSortFilters.has(candidate);
+    }
     if (key === 'allowFluxManagedActions') {
       return (
         typeof candidate === 'object' &&
