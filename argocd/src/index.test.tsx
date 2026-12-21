@@ -20,6 +20,7 @@ import ArgoNamespaceInsights from './components/namespaces/ArgoNamespaceInsights
 
 const {
   apiListCallbacks,
+  clusterState,
   mockApiList,
   mockRegisterDetailsViewSectionsProcessor,
   mockRegisterKindIcon,
@@ -36,6 +37,7 @@ const {
   } = {};
   return {
     apiListCallbacks: callbacks,
+    clusterState: { name: 'default' },
     mockApiList: vi.fn((success?: (crds: unknown[]) => void, failure?: () => void) => {
       callbacks.success = success;
       callbacks.failure = failure;
@@ -81,7 +83,7 @@ vi.mock('@kinvolk/headlamp-plugin/lib', () => ({
     },
   },
   Utils: {
-    getCluster: vi.fn(() => 'default'),
+    getCluster: vi.fn(() => clusterState.name),
   },
 }));
 
@@ -120,7 +122,6 @@ import './index';
 
 // Snapshot module-load registration calls so Vitest 5's per-test clearMocks does not lose them.
 const recordedRegistrationCalls = [
-  [mockApiList, [...mockApiList.mock.calls]],
   [
     mockRegisterDetailsViewSectionsProcessor,
     [...mockRegisterDetailsViewSectionsProcessor.mock.calls],
@@ -134,8 +135,13 @@ const recordedRegistrationCalls = [
   [mockRegisterSidebarEntryFilter, [...mockRegisterSidebarEntryFilter.mock.calls]],
 ] as const;
 
+let clusterSequence = 0;
+
 describe('argocd plugin', () => {
   beforeEach(() => {
+    clusterState.name = `test-cluster-${++clusterSequence}`;
+    apiListCallbacks.success = undefined;
+    apiListCallbacks.failure = undefined;
     for (const [mockFn, calls] of recordedRegistrationCalls) {
       for (const args of calls) {
         (mockFn as (...callArgs: unknown[]) => unknown)(...args);
@@ -287,6 +293,8 @@ describe('argocd plugin', () => {
     const applicationSets = { name: 'argocd-applicationsets', parent: 'argocd' };
 
     expect(filter(applications)).toBe(applications);
+    expect(mockApiList).toHaveBeenCalledTimes(1);
+    expect(apiListCallbacks.success).toBeTypeOf('function');
     apiListCallbacks.success!([{ jsonData: { metadata: { name: 'applications.argoproj.io' } } }]);
 
     expect(filter(applications)).toBe(applications);
@@ -295,25 +303,30 @@ describe('argocd plugin', () => {
 
   it('keeps an ApplicationSet-only installation usable', () => {
     const filter = mockRegisterSidebarEntryFilter.mock.calls[0][0];
+    const parent = { name: 'argocd', parent: null, url: '/argocd/applications' };
+    expect(filter(parent)).toBe(parent);
+    expect(mockApiList).toHaveBeenCalledTimes(1);
+    expect(apiListCallbacks.success).toBeTypeOf('function');
     apiListCallbacks.success!([
       { jsonData: { metadata: { name: 'applicationsets.argoproj.io' } } },
     ]);
 
-    expect(filter({ name: 'argocd', parent: null, url: '/argocd/applications' })).toEqual(
-      expect.objectContaining({ url: '/argocd/applicationsets' })
-    );
+    expect(filter(parent)).toEqual(expect.objectContaining({ url: '/argocd/applicationsets' }));
     expect(filter({ name: 'argocd-applications', parent: 'argocd' })).toBeNull();
     expect(filter({ name: 'argocd-applicationsets', parent: 'argocd' })).not.toBeNull();
   });
 
   it('keeps Argo CD navigation visible when CRD discovery is forbidden', () => {
     const filter = mockRegisterSidebarEntryFilter.mock.calls[0][0];
-    apiListCallbacks.failure!();
-
     const parent = { name: 'argocd', parent: null, url: '/argocd/applications' };
     const applications = { name: 'argocd-applications', parent: 'argocd' };
     const projects = { name: 'argocd-projects', parent: 'argocd' };
     const applicationSets = { name: 'argocd-applicationsets', parent: 'argocd' };
+
+    expect(filter(parent)).toBe(parent);
+    expect(mockApiList).toHaveBeenCalledTimes(1);
+    expect(apiListCallbacks.failure).toBeTypeOf('function');
+    apiListCallbacks.failure!();
 
     expect(filter(parent)).toBe(parent);
     expect(filter(applications)).toBe(applications);
