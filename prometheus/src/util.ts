@@ -92,10 +92,17 @@ const validateSettings = (
 ): ClusterData | null => {
   if (settingsAPI?.validateForPlugin) {
     const result = settingsAPI.validateForPlugin<Conf>(PLUGIN_NAME, value);
-    if (!result.valid) return null;
-    return applyDefaults
-      ? result.settings[cluster] ?? null
-      : (value[cluster] as ClusterData | undefined) ?? null;
+    const missingSchema =
+      !result.valid &&
+      Array.isArray(result.errors) &&
+      result.errors.length > 0 &&
+      result.errors.every(error => (error as { keyword?: string })?.keyword === 'schema');
+    if (!missingSchema) {
+      if (!result.valid) return null;
+      return applyDefaults
+        ? result.settings[cluster] ?? null
+        : (value[cluster] as ClusterData | undefined) ?? null;
+    }
   }
   const config = Object.values(value)[0] as ClusterData | undefined;
   if (!config || typeof config !== 'object') return null;
