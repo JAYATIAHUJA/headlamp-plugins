@@ -150,7 +150,15 @@ function getSettingsAPI(): PluginSettingsAPI | undefined {
 const settingsAPI = getSettingsAPI();
 const validateSettings = (value: Record<string, unknown>) => {
   if (settingsAPI?.validateForPlugin) {
-    return settingsAPI.validateForPlugin(PLUGIN_NAME, value).valid === true;
+    const result = settingsAPI.validateForPlugin(PLUGIN_NAME, value);
+    const missingSchema =
+      !result.valid &&
+      Array.isArray(result.errors) &&
+      result.errors.length > 0 &&
+      result.errors.every(error => (error as { keyword?: string })?.keyword === 'schema');
+    if (!missingSchema) {
+      return result.valid === true;
+    }
   }
   return Object.entries(value).every(([key, candidate]) => {
     if (key === 'linkHRelToKs') return typeof candidate === 'boolean';
